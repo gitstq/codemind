@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>codemind - CodeMind 知识图谱</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: #fff;
+            overflow: hidden;
+        }
+        
+        .header {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 60px;
+            background: rgba(0, 0, 0, 0.3);
+            backdrop-filter: blur(10px);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 20px;
+            z-index: 1000;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .header h1 {
+            font-size: 20px;
+            font-weight: 600;
+            background: linear-gradient(90deg, #00d4ff, #7b2cbf);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        
+        .stats {
+            display: flex;
+            gap: 20px;
+            font-size: 14px;
+            color: #aaa;
+        }
+        
+        .stats span {
+            color: #fff;
+            font-weight: 600;
+        }
+        
+        .search-box {
+            position: fixed;
+            top: 80px;
+            left: 20px;
+            z-index: 1000;
+        }
+        
+        .search-box input {
+            width: 280px;
+            padding: 12px 16px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.4);
+            color: #fff;
+            font-size: 14px;
+            outline: none;
+            transition: all 0.3s;
+        }
+        
+        .search-box input:focus {
+            border-color: #00d4ff;
+            box-shadow: 0 0 0 3px rgba(0, 212, 255, 0.2);
+        }
+        
+        .search-box input::placeholder {
+            color: #666;
+        }
+        
+        #graph {
+            width: 100vw;
+            height: 100vh;
+        }
+        
+        .node {
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .node:hover {
+            filter: brightness(1.3);
+        }
+        
+        .node-label {
+            font-size: 12px;
+            fill: #fff;
+            pointer-events: none;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+        }
+        
+        .link {
+            stroke: rgba(255, 255, 255, 0.2);
+            stroke-width: 1;
+        }
+        
+        .sidebar {
+            position: fixed;
+            right: -400px;
+            top: 60px;
+            bottom: 0;
+            width: 400px;
+            background: rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(20px);
+            border-left: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 20px;
+            overflow-y: auto;
+            transition: right 0.3s ease;
+            z-index: 999;
+        }
+        
+        .sidebar.active {
+            right: 0;
+        }
+        
+        .sidebar h3 {
+            font-size: 18px;
+            margin-bottom: 16px;
+            color: #00d4ff;
+        }
+        
+        .sidebar .info-item {
+            margin-bottom: 12px;
+            padding: 12px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 8px;
+        }
+        
+        .sidebar .info-label {
+            font-size: 12px;
+            color: #888;
+            margin-bottom: 4px;
+        }
+        
+        .sidebar .info-value {
+            font-size: 14px;
+            color: #fff;
+            word-break: break-all;
+        }
+        
+        .sidebar .code-block {
+            background: rgba(0, 0, 0, 0.5);
+            border-radius: 8px;
+            padding: 16px;
+            margin-top: 16px;
+            overflow-x: auto;
+        }
+        
+        .sidebar .code-block pre {
+            font-family: 'Fira Code', 'Consolas', monospace;
+            font-size: 13px;
+            line-height: 1.6;
+            color: #e0e0e0;
+            margin: 0;
+        }
+        
+        .legend {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(10px);
+            border-radius: 12px;
+            padding: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .legend h4 {
+            font-size: 14px;
+            margin-bottom: 12px;
+            color: #aaa;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+            font-size: 13px;
+        }
+        
+        .legend-color {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+        
+        .controls {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        
+        .control-btn {
+            width: 40px;
+            height: 40px;
+            border: none;
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(10px);
+            color: #fff;
+            font-size: 18px;
+            cursor: pointer;
+            transition: all 0.3s;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .control-btn:hover {
+            background: rgba(0, 212, 255, 0.3);
+            transform: scale(1.1);
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 32px;
+            height: 32px;
+            border: none;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.1);
+            color: #fff;
+            font-size: 18px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .close-btn:hover {
+            background: rgba(255, 100, 100, 0.5);
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🧠 CodeMind - codemind</h1>
+        <div class="stats">
+            <div>节点: <span>45</span></div>
+            <div>关系: <span>264</span></div>
+        </div>
+    </div>
+    
+    <div class="search-box">
+        <input type="text" id="searchInput" placeholder="🔍 搜索函数、类、文件...">
+    </div>
+    
+    <svg id="graph"></svg>
+    
+    <div class="sidebar" id="sidebar">
+        <button class="close-btn" onclick="closeSidebar()">×</button>
+        <h3>📄 节点详情</h3>
+        <div id="nodeDetails"></div>
+    </div>
+    
+    <div class="legend">
+        <h4>图例</h4>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #4CAF50;"></div>
+            <span>函数 (Function)</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #2196F3;"></div>
+            <span>类 (Class)</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #8BC34A;"></div>
+            <span>方法 (Method)</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #FF9800;"></div>
+            <span>模块 (Module)</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #9E9E9E;"></div>
+            <span>导入 (Import)</span>
+        </div>
+    </div>
+    
+    <div class="controls">
+        <button class="control-btn" onclick="zoomIn()">+</button>
+        <button class="control-btn" onclick="zoomOut()">-</button>
+        <button class="control-btn" onclick="resetZoom()">⟲</button>
+    </div>
+    
+    <script>
+        const nodes = [{"id": "/data/user/work/codemind/tests/test_parser.py:13:0", "name": "rser(unittest.", "type": "class", "language": "python", "file": "/data/user/work/codemind/tests/test_parser.py", "line": 14, "color": "#2196F3", "radius": 20}, {"id": "/data/user/work/codemind/tests/test_parser.py:16:4", "name": "f.par", "type": "function", "language": "python", "file": "/data/user/work/codemind/tests/test_parser.py", "line": 17, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/tests/test_parser.py:19:4", "name": "\n        \"\"\"测试语言识", "type": "function", "language": "python", "file": "/data/user/work/codemind/tests/test_parser.py", "line": 20, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/tests/test_parser.py:29:4", "name": "测试文件支持检查\"\"\"\n     ", "type": "function", "language": "python", "file": "/data/user/work/codemind/tests/test_parser.py", "line": 30, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/tests/test_parser.py:35:4", "name": "\"\n        code = ", "type": "function", "language": "python", "file": "/data/user/work/codemind/tests/test_parser.py", "line": 36, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/cli.py:18:0", "name": "🧠 C", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/cli.py", "line": 19, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/cli.py:35:0", "name": " = C", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/cli.py", "line": 36, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/cli.py:69:0", "name": "     os.p", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/cli.py", "line": 70, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/cli.py:117:0", "name": "    \n ", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/cli.py", "line": 118, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/cli.py:159:0", "name": "et('p", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/cli.py", "line": 160, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/parser.py:21:0", "name": " FUNCTIO", "type": "class", "language": "python", "file": "/data/user/work/codemind/src/codemind/parser.py", "line": 22, "color": "#2196F3", "radius": 20}, {"id": "/data/user/work/codemind/src/codemind/parser.py:35:0", "name": "e: str\n ", "type": "class", "language": "python", "file": "/data/user/work/codemind/src/codemind/parser.py", "line": 36, "color": "#2196F3", "radius": 20}, {"id": "/data/user/work/codemind/src/codemind/parser.py:53:0", "name": "edge_typ", "type": "class", "language": "python", "file": "/data/user/work/codemind/src/codemind/parser.py", "line": 54, "color": "#2196F3", "radius": 20}, {"id": "/data/user/work/codemind/src/codemind/parser.py:61:0", "name": "tr):\n        s", "type": "class", "language": "python", "file": "/data/user/work/codemind/src/codemind/parser.py", "line": 62, "color": "#2196F3", "radius": 20}, {"id": "/data/user/work/codemind/src/codemind/parser.py:64:4", "name": "parser =", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/parser.py", "line": 65, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/parser.py:69:4", "name": "           r", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/parser.py", "line": 70, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/parser.py:102:4", "name": "     ", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/parser.py", "line": 103, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/parser.py:121:4", "name": "al[str]):\n    ", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/parser.py", "line": 122, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/parser.py:160:4", "name": "          'met", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/parser.py", "line": 161, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/parser.py:197:4", "name": ":\n            ", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/parser.py", "line": 198, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/parser.py:207:4", "name": " str:\n        ", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/parser.py", "line": 208, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/parser.py:214:4", "name": "t_byte:child.e", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/parser.py", "line": 215, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/parser.py:227:0", "name": "       '.j", "type": "class", "language": "python", "file": "/data/user/work/codemind/src/codemind/parser.py", "line": 228, "color": "#2196F3", "radius": 20}, {"id": "/data/user/work/codemind/src/codemind/parser.py:242:4", "name": " file_pa", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/parser.py", "line": 243, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/parser.py:246:4", "name": "    return se", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/parser.py", "line": 247, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/parser.py:251:4", "name": "f parse_file", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/parser.py", "line": 252, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/parser.py:256:4", "name": "\n        try", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/parser.py", "line": 257, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/parser.py:260:4", "name": "r = self.p", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/parser.py", "line": 261, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/parser.py:278:4", "name": "         '.code", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/parser.py", "line": 279, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/visualizer.py:11:0", "name": "可视化器\"\"\"\n    \n  ", "type": "class", "language": "python", "file": "/data/user/work/codemind/src/codemind/visualizer.py", "line": 12, "color": "#2196F3", "radius": 20}, {"id": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "name": "        ", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/visualizer.py", "line": 15, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/visualizer.py:18:4", "name": "r] = None) ->", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/visualizer.py", "line": 19, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/visualizer.py:34:4", "name": "odes = []\n    ", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/visualizer.py", "line": 35, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/visualizer.py:53:4", "name": " self.data.get", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/visualizer.py", "line": 54, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/visualizer.py:64:4", "name": " 'function': '#", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/visualizer.py", "line": 65, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/visualizer.py:78:4", "name": "  'interface': 2", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/visualizer.py", "line": 79, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/visualizer.py:91:4", "name": "on.dumps(edges, ", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/visualizer.py", "line": 92, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/core.py:16:0", "name": "码知识图谱构建器\"\"\"\n    ", "type": "class", "language": "python", "file": "/data/user/work/codemind/src/codemind/core.py", "line": 17, "color": "#2196F3", "radius": 20}, {"id": "/data/user/work/codemind/src/codemind/core.py:19:4", "name": ": Option", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/core.py", "line": 20, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/core.py:37:4", "name": "\"\"\"\n ", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/core.py", "line": 38, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/core.py:75:4", "name": "me_to_nodes[node.name", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/core.py", "line": 76, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/core.py:100:4", "name": "                f", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/core.py", "line": 101, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/core.py:166:4", "name": "言分布\n        ", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/core.py", "line": 167, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/core.py:215:4", "name": "ams)\n ", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/core.py", "line": 216, "color": "#4CAF50", "radius": 15}, {"id": "/data/user/work/codemind/src/codemind/core.py:234:4", "name": "        #", "type": "function", "language": "python", "file": "/data/user/work/codemind/src/codemind/core.py", "line": 235, "color": "#4CAF50", "radius": 15}];
+        const edges = [{"source": "/data/user/work/codemind/tests/test_parser.py:13:0", "target": "/data/user/work/codemind/tests/test_parser.py:16:4", "type": "contains"}, {"source": "/data/user/work/codemind/tests/test_parser.py:13:0", "target": "/data/user/work/codemind/tests/test_parser.py:19:4", "type": "contains"}, {"source": "/data/user/work/codemind/tests/test_parser.py:13:0", "target": "/data/user/work/codemind/tests/test_parser.py:29:4", "type": "contains"}, {"source": "/data/user/work/codemind/tests/test_parser.py:13:0", "target": "/data/user/work/codemind/tests/test_parser.py:35:4", "type": "contains"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:61:0", "target": "/data/user/work/codemind/src/codemind/parser.py:64:4", "type": "contains"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:61:0", "target": "/data/user/work/codemind/src/codemind/parser.py:69:4", "type": "contains"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:61:0", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "contains"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:61:0", "target": "/data/user/work/codemind/src/codemind/parser.py:121:4", "type": "contains"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:61:0", "target": "/data/user/work/codemind/src/codemind/parser.py:160:4", "type": "contains"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:61:0", "target": "/data/user/work/codemind/src/codemind/parser.py:197:4", "type": "contains"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:61:0", "target": "/data/user/work/codemind/src/codemind/parser.py:207:4", "type": "contains"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:61:0", "target": "/data/user/work/codemind/src/codemind/parser.py:214:4", "type": "contains"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:227:0", "target": "/data/user/work/codemind/src/codemind/parser.py:242:4", "type": "contains"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:227:0", "target": "/data/user/work/codemind/src/codemind/parser.py:246:4", "type": "contains"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:227:0", "target": "/data/user/work/codemind/src/codemind/parser.py:251:4", "type": "contains"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:227:0", "target": "/data/user/work/codemind/src/codemind/parser.py:256:4", "type": "contains"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:227:0", "target": "/data/user/work/codemind/src/codemind/parser.py:260:4", "type": "contains"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:227:0", "target": "/data/user/work/codemind/src/codemind/parser.py:278:4", "type": "contains"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:11:0", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "contains"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:11:0", "target": "/data/user/work/codemind/src/codemind/visualizer.py:18:4", "type": "contains"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:11:0", "target": "/data/user/work/codemind/src/codemind/visualizer.py:34:4", "type": "contains"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:11:0", "target": "/data/user/work/codemind/src/codemind/visualizer.py:53:4", "type": "contains"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:11:0", "target": "/data/user/work/codemind/src/codemind/visualizer.py:64:4", "type": "contains"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:11:0", "target": "/data/user/work/codemind/src/codemind/visualizer.py:78:4", "type": "contains"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:11:0", "target": "/data/user/work/codemind/src/codemind/visualizer.py:91:4", "type": "contains"}, {"source": "/data/user/work/codemind/src/codemind/core.py:16:0", "target": "/data/user/work/codemind/src/codemind/core.py:19:4", "type": "contains"}, {"source": "/data/user/work/codemind/src/codemind/core.py:16:0", "target": "/data/user/work/codemind/src/codemind/core.py:37:4", "type": "contains"}, {"source": "/data/user/work/codemind/src/codemind/core.py:16:0", "target": "/data/user/work/codemind/src/codemind/core.py:75:4", "type": "contains"}, {"source": "/data/user/work/codemind/src/codemind/core.py:16:0", "target": "/data/user/work/codemind/src/codemind/core.py:100:4", "type": "contains"}, {"source": "/data/user/work/codemind/src/codemind/core.py:16:0", "target": "/data/user/work/codemind/src/codemind/core.py:166:4", "type": "contains"}, {"source": "/data/user/work/codemind/src/codemind/core.py:16:0", "target": "/data/user/work/codemind/src/codemind/core.py:215:4", "type": "contains"}, {"source": "/data/user/work/codemind/src/codemind/core.py:16:0", "target": "/data/user/work/codemind/src/codemind/core.py:234:4", "type": "contains"}, {"source": "/data/user/work/codemind/tests/test_parser.py:16:4", "target": "/data/user/work/codemind/src/codemind/cli.py:35:0", "type": "calls"}, {"source": "/data/user/work/codemind/tests/test_parser.py:16:4", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/tests/test_parser.py:16:4", "target": "/data/user/work/codemind/src/codemind/parser.py:64:4", "type": "calls"}, {"source": "/data/user/work/codemind/tests/test_parser.py:19:4", "target": "/data/user/work/codemind/tests/test_parser.py:16:4", "type": "calls"}, {"source": "/data/user/work/codemind/tests/test_parser.py:19:4", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/tests/test_parser.py:19:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/tests/test_parser.py:19:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/tests/test_parser.py:19:4", "target": "/data/user/work/codemind/src/codemind/core.py:37:4", "type": "calls"}, {"source": "/data/user/work/codemind/tests/test_parser.py:29:4", "target": "/data/user/work/codemind/tests/test_parser.py:16:4", "type": "calls"}, {"source": "/data/user/work/codemind/tests/test_parser.py:29:4", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/tests/test_parser.py:29:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/tests/test_parser.py:29:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/tests/test_parser.py:29:4", "target": "/data/user/work/codemind/src/codemind/core.py:37:4", "type": "calls"}, {"source": "/data/user/work/codemind/tests/test_parser.py:35:4", "target": "/data/user/work/codemind/tests/test_parser.py:16:4", "type": "calls"}, {"source": "/data/user/work/codemind/tests/test_parser.py:35:4", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/tests/test_parser.py:35:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/tests/test_parser.py:35:4", "target": "/data/user/work/codemind/src/codemind/parser.py:197:4", "type": "calls"}, {"source": "/data/user/work/codemind/tests/test_parser.py:35:4", "target": "/data/user/work/codemind/src/codemind/parser.py:256:4", "type": "calls"}, {"source": "/data/user/work/codemind/tests/test_parser.py:35:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/tests/test_parser.py:35:4", "target": "/data/user/work/codemind/src/codemind/core.py:37:4", "type": "calls"}, {"source": "/data/user/work/codemind/tests/test_parser.py:35:4", "target": "/data/user/work/codemind/src/codemind/core.py:234:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/cli.py:18:0", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/cli.py:18:0", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/cli.py:18:0", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/cli.py:18:0", "target": "/data/user/work/codemind/src/codemind/core.py:37:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/cli.py:35:0", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/cli.py:35:0", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/cli.py:35:0", "target": "/data/user/work/codemind/src/codemind/parser.py:197:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/cli.py:35:0", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/cli.py:35:0", "target": "/data/user/work/codemind/src/codemind/core.py:234:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/cli.py:69:0", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/cli.py:69:0", "target": "/data/user/work/codemind/src/codemind/cli.py:159:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/cli.py:69:0", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/cli.py:69:0", "target": "/data/user/work/codemind/src/codemind/parser.py:197:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/cli.py:69:0", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/cli.py:69:0", "target": "/data/user/work/codemind/src/codemind/core.py:37:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/cli.py:117:0", "target": "/data/user/work/codemind/src/codemind/parser.py:69:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/cli.py:117:0", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/cli.py:117:0", "target": "/data/user/work/codemind/src/codemind/parser.py:197:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/cli.py:117:0", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/cli.py:117:0", "target": "/data/user/work/codemind/src/codemind/core.py:37:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/cli.py:159:0", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/cli.py:159:0", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/cli.py:159:0", "target": "/data/user/work/codemind/src/codemind/parser.py:197:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/cli.py:159:0", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/cli.py:159:0", "target": "/data/user/work/codemind/src/codemind/core.py:37:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:64:4", "target": "/data/user/work/codemind/tests/test_parser.py:16:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:64:4", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:64:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:64:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:64:4", "target": "/data/user/work/codemind/src/codemind/core.py:37:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:69:4", "target": "/data/user/work/codemind/tests/test_parser.py:16:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:69:4", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:69:4", "target": "/data/user/work/codemind/src/codemind/parser.py:64:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:69:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:69:4", "target": "/data/user/work/codemind/src/codemind/parser.py:197:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:69:4", "target": "/data/user/work/codemind/src/codemind/parser.py:242:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:69:4", "target": "/data/user/work/codemind/src/codemind/parser.py:256:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:69:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:69:4", "target": "/data/user/work/codemind/src/codemind/core.py:37:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:69:4", "target": "/data/user/work/codemind/src/codemind/core.py:234:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:102:4", "target": "/data/user/work/codemind/tests/test_parser.py:16:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:102:4", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:102:4", "target": "/data/user/work/codemind/src/codemind/parser.py:69:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:102:4", "target": "/data/user/work/codemind/src/codemind/parser.py:197:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:102:4", "target": "/data/user/work/codemind/src/codemind/parser.py:242:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:102:4", "target": "/data/user/work/codemind/src/codemind/parser.py:256:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:102:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:102:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:34:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:121:4", "target": "/data/user/work/codemind/src/codemind/cli.py:35:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:121:4", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:121:4", "target": "/data/user/work/codemind/src/codemind/parser.py:53:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:121:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:121:4", "target": "/data/user/work/codemind/src/codemind/parser.py:197:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:121:4", "target": "/data/user/work/codemind/src/codemind/parser.py:242:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:121:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:121:4", "target": "/data/user/work/codemind/src/codemind/core.py:37:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:121:4", "target": "/data/user/work/codemind/src/codemind/core.py:100:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:121:4", "target": "/data/user/work/codemind/src/codemind/core.py:234:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:160:4", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:160:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:160:4", "target": "/data/user/work/codemind/src/codemind/parser.py:197:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:160:4", "target": "/data/user/work/codemind/src/codemind/parser.py:256:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:160:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:160:4", "target": "/data/user/work/codemind/src/codemind/core.py:37:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:160:4", "target": "/data/user/work/codemind/src/codemind/core.py:234:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:197:4", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:197:4", "target": "/data/user/work/codemind/src/codemind/parser.py:69:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:197:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:197:4", "target": "/data/user/work/codemind/src/codemind/parser.py:207:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:197:4", "target": "/data/user/work/codemind/src/codemind/parser.py:214:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:197:4", "target": "/data/user/work/codemind/src/codemind/parser.py:256:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:197:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:197:4", "target": "/data/user/work/codemind/src/codemind/core.py:37:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:207:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:207:4", "target": "/data/user/work/codemind/src/codemind/parser.py:197:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:207:4", "target": "/data/user/work/codemind/src/codemind/parser.py:256:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:207:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:207:4", "target": "/data/user/work/codemind/src/codemind/core.py:37:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:214:4", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:214:4", "target": "/data/user/work/codemind/src/codemind/parser.py:69:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:214:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:214:4", "target": "/data/user/work/codemind/src/codemind/parser.py:197:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:214:4", "target": "/data/user/work/codemind/src/codemind/parser.py:227:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:214:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:214:4", "target": "/data/user/work/codemind/src/codemind/core.py:37:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:242:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:242:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:242:4", "target": "/data/user/work/codemind/src/codemind/core.py:37:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:246:4", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:246:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:246:4", "target": "/data/user/work/codemind/src/codemind/parser.py:242:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:246:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:246:4", "target": "/data/user/work/codemind/src/codemind/core.py:37:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:251:4", "target": "/data/user/work/codemind/src/codemind/parser.py:69:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:251:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:251:4", "target": "/data/user/work/codemind/src/codemind/parser.py:197:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:251:4", "target": "/data/user/work/codemind/src/codemind/parser.py:242:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:251:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:251:4", "target": "/data/user/work/codemind/src/codemind/core.py:37:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:256:4", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:256:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:256:4", "target": "/data/user/work/codemind/src/codemind/parser.py:197:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:256:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:260:4", "target": "/data/user/work/codemind/tests/test_parser.py:16:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:260:4", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:260:4", "target": "/data/user/work/codemind/src/codemind/parser.py:69:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:260:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:260:4", "target": "/data/user/work/codemind/src/codemind/parser.py:197:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:260:4", "target": "/data/user/work/codemind/src/codemind/parser.py:242:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:260:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:260:4", "target": "/data/user/work/codemind/src/codemind/core.py:19:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:260:4", "target": "/data/user/work/codemind/src/codemind/core.py:37:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:278:4", "target": "/data/user/work/codemind/tests/test_parser.py:16:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:278:4", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:278:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:278:4", "target": "/data/user/work/codemind/src/codemind/parser.py:197:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:278:4", "target": "/data/user/work/codemind/src/codemind/parser.py:242:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:278:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:278:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:34:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:278:4", "target": "/data/user/work/codemind/src/codemind/core.py:100:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/parser.py:278:4", "target": "/data/user/work/codemind/src/codemind/core.py:234:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:18:4", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:18:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:18:4", "target": "/data/user/work/codemind/src/codemind/parser.py:197:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:18:4", "target": "/data/user/work/codemind/src/codemind/parser.py:207:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:18:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:18:4", "target": "/data/user/work/codemind/src/codemind/core.py:37:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:18:4", "target": "/data/user/work/codemind/src/codemind/core.py:234:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:34:4", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:34:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:34:4", "target": "/data/user/work/codemind/src/codemind/parser.py:197:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:34:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:34:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:53:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:34:4", "target": "/data/user/work/codemind/src/codemind/core.py:37:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:34:4", "target": "/data/user/work/codemind/src/codemind/core.py:234:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:53:4", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:53:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:53:4", "target": "/data/user/work/codemind/src/codemind/parser.py:197:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:53:4", "target": "/data/user/work/codemind/src/codemind/parser.py:207:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:53:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:53:4", "target": "/data/user/work/codemind/src/codemind/core.py:37:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:64:4", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:64:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:64:4", "target": "/data/user/work/codemind/src/codemind/parser.py:160:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:64:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:64:4", "target": "/data/user/work/codemind/src/codemind/core.py:37:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:64:4", "target": "/data/user/work/codemind/src/codemind/core.py:234:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:78:4", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:78:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:78:4", "target": "/data/user/work/codemind/src/codemind/parser.py:160:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:78:4", "target": "/data/user/work/codemind/src/codemind/parser.py:207:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:78:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:78:4", "target": "/data/user/work/codemind/src/codemind/core.py:37:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:91:4", "target": "/data/user/work/codemind/src/codemind/cli.py:18:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:91:4", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:91:4", "target": "/data/user/work/codemind/src/codemind/cli.py:159:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:91:4", "target": "/data/user/work/codemind/src/codemind/parser.py:69:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:91:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:91:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:91:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:53:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/visualizer.py:91:4", "target": "/data/user/work/codemind/src/codemind/core.py:234:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:19:4", "target": "/data/user/work/codemind/tests/test_parser.py:16:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:19:4", "target": "/data/user/work/codemind/src/codemind/cli.py:35:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:19:4", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:19:4", "target": "/data/user/work/codemind/src/codemind/parser.py:64:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:19:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:19:4", "target": "/data/user/work/codemind/src/codemind/parser.py:197:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:19:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:19:4", "target": "/data/user/work/codemind/src/codemind/core.py:234:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:37:4", "target": "/data/user/work/codemind/tests/test_parser.py:16:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:37:4", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:37:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:37:4", "target": "/data/user/work/codemind/src/codemind/parser.py:197:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:37:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:37:4", "target": "/data/user/work/codemind/src/codemind/core.py:234:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:75:4", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:75:4", "target": "/data/user/work/codemind/src/codemind/parser.py:53:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:75:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:75:4", "target": "/data/user/work/codemind/src/codemind/parser.py:197:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:75:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:75:4", "target": "/data/user/work/codemind/src/codemind/core.py:37:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:75:4", "target": "/data/user/work/codemind/src/codemind/core.py:100:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:75:4", "target": "/data/user/work/codemind/src/codemind/core.py:234:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:100:4", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:100:4", "target": "/data/user/work/codemind/src/codemind/parser.py:53:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:100:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:100:4", "target": "/data/user/work/codemind/src/codemind/parser.py:197:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:100:4", "target": "/data/user/work/codemind/src/codemind/parser.py:242:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:100:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:100:4", "target": "/data/user/work/codemind/src/codemind/core.py:37:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:100:4", "target": "/data/user/work/codemind/src/codemind/core.py:234:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:166:4", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:166:4", "target": "/data/user/work/codemind/src/codemind/parser.py:53:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:166:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:166:4", "target": "/data/user/work/codemind/src/codemind/parser.py:197:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:166:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:166:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:18:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:166:4", "target": "/data/user/work/codemind/src/codemind/core.py:19:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:166:4", "target": "/data/user/work/codemind/src/codemind/core.py:37:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:166:4", "target": "/data/user/work/codemind/src/codemind/core.py:234:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:215:4", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:215:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:215:4", "target": "/data/user/work/codemind/src/codemind/parser.py:197:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:215:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:215:4", "target": "/data/user/work/codemind/src/codemind/core.py:37:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:215:4", "target": "/data/user/work/codemind/src/codemind/core.py:234:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:234:4", "target": "/data/user/work/codemind/src/codemind/cli.py:117:0", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:234:4", "target": "/data/user/work/codemind/src/codemind/parser.py:102:4", "type": "calls"}, {"source": "/data/user/work/codemind/src/codemind/core.py:234:4", "target": "/data/user/work/codemind/src/codemind/visualizer.py:14:4", "type": "calls"}];
+        
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+        
+        const svg = d3.select("#graph")
+            .attr("width", width)
+            .attr("height", height);
+        
+        // 添加缩放行为
+        const g = svg.append("g");
+        
+        const zoom = d3.zoom()
+            .scaleExtent([0.1, 4])
+            .on("zoom", (event) => {
+                g.attr("transform", event.transform);
+            });
+        
+        svg.call(zoom);
+        
+        // 创建力导向图模拟
+        const simulation = d3.forceSimulation(nodes)
+            .force("link", d3.forceLink(edges).id(d => d.id).distance(100))
+            .force("charge", d3.forceManyBody().strength(-300))
+            .force("center", d3.forceCenter(width / 2, height / 2))
+            .force("collision", d3.forceCollide().radius(d => d.radius + 10));
+        
+        // 绘制边
+        const link = g.append("g")
+            .selectAll("line")
+            .data(edges)
+            .enter().append("line")
+            .attr("class", "link");
+        
+        // 绘制节点
+        const node = g.append("g")
+            .selectAll("g")
+            .data(nodes)
+            .enter().append("g")
+            .attr("class", "node")
+            .call(d3.drag()
+                .on("start", dragstarted)
+                .on("drag", dragged)
+                .on("end", dragended))
+            .on("click", (event, d) => showNodeDetails(d));
+        
+        // 节点圆形
+        node.append("circle")
+            .attr("r", d => d.radius)
+            .attr("fill", d => d.color)
+            .attr("stroke", "#fff")
+            .attr("stroke-width", 2)
+            .attr("stroke-opacity", 0.5);
+        
+        // 节点标签
+        node.append("text")
+            .attr("class", "node-label")
+            .attr("dy", d => d.radius + 15)
+            .attr("text-anchor", "middle")
+            .text(d => d.name.length > 15 ? d.name.substring(0, 15) + "..." : d.name);
+        
+        // 更新位置
+        simulation.on("tick", () => {
+            link
+                .attr("x1", d => d.source.x)
+                .attr("y1", d => d.source.y)
+                .attr("x2", d => d.target.x)
+                .attr("y2", d => d.target.y);
+            
+            node.attr("transform", d => `translate(${d.x},${d.y})`);
+        });
+        
+        // 拖拽函数
+        function dragstarted(event, d) {
+            if (!event.active) simulation.alphaTarget(0.3).restart();
+            d.fx = d.x;
+            d.fy = d.y;
+        }
+        
+        function dragged(event, d) {
+            d.fx = event.x;
+            d.fy = event.y;
+        }
+        
+        function dragended(event, d) {
+            if (!event.active) simulation.alphaTarget(0);
+            d.fx = null;
+            d.fy = null;
+        }
+        
+        // 显示节点详情
+        function showNodeDetails(d) {
+            const sidebar = document.getElementById('sidebar');
+            const details = document.getElementById('nodeDetails');
+            
+            details.innerHTML = `
+                <div class="info-item">
+                    <div class="info-label">名称</div>
+                    <div class="info-value">${d.name}</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">类型</div>
+                    <div class="info-value">${d.type}</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">语言</div>
+                    <div class="info-value">${d.language}</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">文件</div>
+                    <div class="info-value">${d.file}</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">行号</div>
+                    <div class="info-value">第 ${d.line} 行</div>
+                </div>
+            `;
+            
+            sidebar.classList.add('active');
+        }
+        
+        function closeSidebar() {
+            document.getElementById('sidebar').classList.remove('active');
+        }
+        
+        // 缩放控制
+        function zoomIn() {
+            svg.transition().call(zoom.scaleBy, 1.3);
+        }
+        
+        function zoomOut() {
+            svg.transition().call(zoom.scaleBy, 0.7);
+        }
+        
+        function resetZoom() {
+            svg.transition().call(zoom.transform, d3.zoomIdentity);
+        }
+        
+        // 搜索功能
+        document.getElementById('searchInput').addEventListener('input', function(e) {
+            const query = e.target.value.toLowerCase();
+            
+            node.style('opacity', d => {
+                if (!query) return 1;
+                return d.name.toLowerCase().includes(query) ? 1 : 0.1;
+            });
+            
+            link.style('opacity', d => {
+                if (!query) return 1;
+                const sourceMatch = d.source.name.toLowerCase().includes(query);
+                const targetMatch = d.target.name.toLowerCase().includes(query);
+                return (sourceMatch || targetMatch) ? 1 : 0.1;
+            });
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+# CodeMind - 智能代码知识图谱可视化工具
+# 依赖列表
+
+# 核心依赖
+tree-sitter>=0.20.0
+tree-sitter-python>=0.20.0
+tree-sitter-javascript>=0.20.0
+tree-sitter-typescript>=0.20.0
+tree-sitter-go>=0.19.0
+tree-sitter-rust>=0.20.0
+tree-sitter-java>=0.20.0
+
+# CLI 框架
+click>=8.0.0
+
+# 数据处理
+networkx>=3.0
+
+# 工具库
+tqdm>=4.65.0
+colorama>=0.4.6
+
+# 开发依赖 (可选)
+pytest>=7.0.0
+pytest-cov>=4.0.0
+black>=23.0.0
+flake8>=6.0.0
